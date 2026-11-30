@@ -399,3 +399,9 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+
+# Claude / dokumentacja
+.claude/
+CLAUDE.md
+docs/
