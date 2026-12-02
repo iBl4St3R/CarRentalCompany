@@ -38,6 +38,7 @@ namespace CarRentalCompany
                 Keywords = new[] { "car", "rental", "rent", "fleet", "company", "business" },
                 HandlesSubpaths = true,
                 ShowInDirectory = true,
+                Icon = CrcUi.Image("site_icon.png"),   // ikona w polu adresu i katalogu stron; brak pliku = litera nazwy (BlastCoreOS)
                 Build = ctx => { try { Build(ctx); } catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:SITE] Build '{ctx?.Url}' failed: {ex}"); } },
             });
         }
@@ -103,8 +104,12 @@ namespace CarRentalCompany
             ctx.SetTitle?.Invoke(title);
             CrcUi.Box(root, 0f, 0f, W, HeaderH, HeaderBg);
             CrcUi.Box(root, 0f, HeaderH - 4f, W, 4f, Accent);
-            CrcUi.Box(root, cx, 16f, 40f, 40f, Accent, 8f);
-            CrcUi.Text(panel, root, "CR", cx, 16f, 40f, 40f, HeaderBg, 17, true, TextAnchor.MiddleCenter);
+            // Logo z pliku; bez niego dawny znak "CR" na złoto-pomarańczowym kwadracie
+            if (!CrcUi.Photo(root, CrcUi.Image("logo_mark.png"), cx, 16f, 40f, 40f, 8f))
+            {
+                CrcUi.Box(root, cx, 16f, 40f, 40f, Accent, 8f);
+                CrcUi.Text(panel, root, "CR", cx, 16f, 40f, 40f, HeaderBg, 17, true, TextAnchor.MiddleCenter);
+            }
             CrcUi.Text(panel, root, title, cx + 54f, 10f, cw * 0.28f, 30f, Color.white, 21, true);
             CrcUi.Text(panel, root, founded ? "Car rental company" : "Start your own car rental", cx + 54f, 38f, cw * 0.28f, 22f, CrcUi.Hex("#AFC3DA"), 13);
             if (!founded) return;

@@ -116,6 +116,38 @@ namespace CarRentalCompany
             return true;
         }
 
+        // ── Grafiki moda z Mods/CarRentalCompany/Resources/Images (ikona strony, logo). Brak pliku = null, strona rysuje zastępstwo. ──
+        private static readonly Dictionary<string, Texture2D> _images = new Dictionary<string, Texture2D>();
+        public static string ImagesDir => System.IO.Path.Combine(Application.dataPath, "..", "Mods", "CarRentalCompany", "Resources", "Images");
+
+        public static Texture2D Image(string file)
+        {
+            if (_images.TryGetValue(file, out var cached)) return cached;
+            Texture2D tex = null;
+            string path = System.IO.Path.Combine(ImagesDir, file);
+            try
+            {
+                if (!System.IO.File.Exists(path)) CarRentalPlugin.Log.Warning($"[CRC:SITE] Image missing: {path} (drawn fallback)");
+                else
+                {
+                    byte[] bytes = System.IO.File.ReadAllBytes(path);
+                    var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                    var il2 = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<byte>(bytes.Length);
+                    for (int i = 0; i < bytes.Length; i++) il2[i] = bytes[i];
+                    if (ImageConversion.LoadImage(t, il2))
+                    {
+                        t.wrapMode = TextureWrapMode.Clamp;
+                        t.hideFlags = HideFlags.DontUnloadUnusedAsset;   // DeleteCar / LoadCarFromFile wołają UnloadUnusedAssets (CarStorage.md 10)
+                        tex = t;
+                    }
+                    else CarRentalPlugin.Log.Warning($"[CRC:SITE] Image could not be decoded: {path}");
+                }
+            }
+            catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:SITE] Image {file}: {ex.Message}"); }
+            _images[file] = tex;
+            return tex;
+        }
+
         // ── Gwiazdki oceny (wzór CMS2026_OXL/OXLUi.Stars): rysowane w kodzie, bo font UI Toolkitu nie ma znaku gwiazdki ──
         private static Texture2D _starFull, _starHalf, _starEmpty;
 

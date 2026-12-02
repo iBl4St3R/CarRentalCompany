@@ -8,12 +8,13 @@
 - Nowy skrypt badawczy = goal z dopiskiem `OUA:` (co agent odczytał z wyniku).
 - Przed testem po zmianie kodu: zamknij grę, zbuduj w VS, uruchom grę przez Steam, włącz Agent Bridge.
 
-Następny numer: **G51**
+Następny numer: **G52**
 
 ## Otwarte goale
 
 | Goal | Co ma działać | Kto sprawdza |
 |---|---|---|
+| G51 | Ikony z `Mods/CarRentalCompany/Resources/Images`: w polu adresu przy `carrental.com` ikona `site_icon.png` (nie litera), w nagłówku strony na lewo od nazwy firmy `logo_mark.png` zamiast "CR". Bez plików: dawny wygląd i w logu `[CRC:SITE] Image missing`. | Użytkownik |
 | G48 | 0.6.1: Staff log podaje imiona i nazwiska kierowców (nie "Driver and Driver") i auta jako "Bolt Nevada [TABLICA]"; dwie załogi naraz to dwie różne pary i dwa różne auta robocze. | Użytkownik + agent (addtime) |
 | G49 | Auto robocze w drodze z załogą: zamiast "Bring to garage" szary przycisk "Out with a crew", Switch kind odmawia. Po powrocie załogi Bring działa. | Użytkownik |
 | G50 | Raport = wiedza mechanika: auto zarejestrowane bez oglądania części ma "Report not checked", w oknie "not checked" przy mechanice (karoseria i wnętrze widoczne). Po obejrzeniu części w garażu (np. silnik) i Return to fleet raport pokazuje "about NN%" dla obejrzanych grup i "N of M parts checked". Po wynajmie i Bring to garage gra nie zna stanu części. OUA: `Scripts/probe_examined.cs` liczy obejrzane części aut w scenie (2026-11-30: 3 auta, 0 obejrzanych; flaga `PartState.Examined` jest w zapisie auta, nie sprawdzono jeszcze, że gra ją ustawia przy oglądaniu). | Użytkownik + agent (probe) |
