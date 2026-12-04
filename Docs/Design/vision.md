@@ -28,6 +28,7 @@
 - **[U]** Nie używamy parkingu gry jako magazynu floty (nie mamy dostępu do danych auta stojącego na parkingu). Auto zarejestrowane w firmie znika ze sceny garażu, jego dane zapisujemy w pliku moda.
 - **[U]** Auto przed rejestracją: należy do gracza (nie do klienta), stoi na parkingu.
 - **[U] 2026-11-30** Do floty można wstawić auto z wadą (nie odpala, wybita szyba, zużyte). Auto, które nie odpala, od razu ma status czerwony; widoczne wady (np. wybita szyba) od razu dają negatywne opinie klientów.
+- **[U] 2026-12-03** Wyjątek: auto bez części karoserii, przedniej szyby albo koła nie wejdzie do floty (rejestracja i powrót z garażu), bo nie da się nim jeździć. Wybite boczne i tylna szyba nie blokują. Auto, któremu wypadek zdjął takie części, dostaje błąd krytyczny "MISSING PARTS": nie da się go wynająć, trzeba je odholować i złożyć.
 - **[U]** Dwa rodzaje rejestracji: **do wypożyczania** albo **robocze** (dla kierowców).
 - **[U] 2026-11-30** Auto można **przesunąć między flotą do wypożyczania a autami roboczymi** (np. auto z wybitą szybą czy brudnym wnętrzem tymczasowo służy pracownikom, gracz naprawi je później).
 - **[U]** Gracz może wyciągnąć auto, gdy nie jest w użyciu (sprawdzić, naprawić). Auta robocze: można wyciągnąć tyle, ile jest ponad minimum potrzebne do działania firmy.
@@ -74,7 +75,7 @@
 - **[U] 2026-11-30** Auto po powrocie jest **od razu dostępne**, o ile odpala. Etykiety się aktualizują, gracz sam decyduje, czy auto zbadać.
 - **[U] 2026-11-30** Przełącznik **Auto enable** na karcie auta: włączony = auto po powrocie samo wraca do wypożyczania; wyłączony = po powrocie czeka wyłączone (np. gracz widzi złe etykiety auta, które jest u klienta, i chce je obejrzeć po powrocie). Status ma być wyraźnie widoczny.
 - **[P]** Cena wpływa na popyt (drożej = rzadziej wynajmowane), stan auta też.
-- **[U] 2026-11-30** Uroczystość a wygląd (propozycja agenta zaakceptowana): wygląd poniżej ok. 90% = klient nie weźmie auta (zlecenie przepada), 90–99% = weźmie i oceni słabiej, 100% = bez uwag.
+- **[U] 2026-11-30** Uroczystość a wygląd (propozycja agenta zaakceptowana): wygląd poniżej ok. 80% (2026-12-03, dawniej 90%) = klient nie weźmie auta (zlecenie przepada), 80–90% = weźmie i oceni słabiej, od 90% zadowolony (2026-12-03, dawniej od 99%), 100% = bez uwag.
 
 ## 6. Zastosowania aut i trendy
 

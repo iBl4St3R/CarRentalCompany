@@ -13,6 +13,7 @@
 7. ✔ (kod 2026-11-30, 0.3.0, czeka na G25–G32) Etap 4b: klienci (avatary, imiona), popyt i wynajem (zastosowania, długość, cena ±5%), zapłata z góry, zużycie wg zastosowania, awarie (części krytyczne, `CarStorage.md` 7), etykiety objawów, zwroty, opinie, paliwo, auto robocze musi odpalać.
 8. ✔ (kod 2026-11-30, 0.5.0, czeka na G38–G42) Etap 4c: ubezpieczenia (kradzież, rozbicie, pożar, utonięcie, tygodniowo), zdarzenia krytyczne (skradzione + policja, utonęło, spalone = wrak jak `try_wreck.cs`), opinie i reputacja po zdarzeniach.
 9. Balans: pensje vs przychody (ceny 375–1 115 / dobę przy pensji 120), tempo zużycia, częstość awarii, popyt (0,06 / h na auto). Do ustalenia po kilku dniach gry testowej.
+10. Nowy model zużycia (`Docs/Design/wear.md`): etap 1 w kodzie 2026-12-02 (G54, G57 czekają), etap 2 w kodzie 2026-12-03 (pożar od części z progiem, awarie z najgorszej części krytycznej, ustawienie "Incidents"; G58–G60).
 
 ## Znaleziska
 

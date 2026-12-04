@@ -14,21 +14,27 @@ namespace CarRentalCompany
     {
         public double Engine = 1, FrontSusp = 1, RearSusp = 1, Tires = 1, Brakes = 1, Exhaust = 1, Body = 1, Seats = 1, Interior = 1, Dust;
         public bool MissingWindow, MissingBody, MissingWheel, NoCrank, NoStart;
+        /// <summary>Zdjęte części, bez których auto nie wyjedzie do klienta (karoseria, szyba przednia, koło). Boczne i tylna szyba nie blokują (decyzja użytkownika 2026-12-03).</summary>
+        public List<string> NotRoadworthy = new List<string>();
         /// <summary>Wygląd 0..1 (uroczystość, rentals.md 2.4): karoseria, wnętrze, czystość, brak brakujących części.</summary>
         public double Visual;
         public List<string> Labels = new List<string>();
         /// <summary>Co wie mechanik: średnia obejrzanych części grupy (PartState.Examined), -1 = żadna nie obejrzana.</summary>
         public double EngineK = -1, SuspK = -1, TiresK = -1, BrakesK = -1, ExhaustK = -1;
         public int CheckedParts, TotalParts;
-        public string Critical => NoCrank ? "WON'T START" : NoStart ? "WON'T START" : "";
+        public string Critical => NoCrank || NoStart ? "WON'T START" : NotRoadworthy.Count > 0 ? MissingPartsText : "";
+        public const string MissingPartsText = "MISSING PARTS";
     }
 
     public static class CarWear
     {
         private const double Full = 65535.0;
         public const double YellowBelow = 0.65, RedBelow = 0.35;
-        // Zużycie mechaniki x2,5 względem profili w Usages (test 2026-11-30: po 16 dniach na High brak etykiet; cel: drobne objawy po ok. tygodniu wynajmów).
-        public const double MechScale = 2.5;
+        public const string NoCrankText = "Won't start, nothing happens", NoStartText = "Cranks but won't start";
+
+        /// <summary>Etykiety, które kierowcy widzą od razu przy wejściu auta do floty (nie odpala, brak części). Reszta to zgłoszenia klientów:
+        /// po garażu kasowane, wracają po pierwszym kliencie (decyzja użytkownika 2026-12-02, wear.md 5).</summary>
+        public static bool VisibleAtEntry(string label) => label.StartsWith("R:") && new[] { NoCrankText, NoStartText, "Missing wheel", "Broken window", "Missing body parts" }.Contains(label.Substring(2));
 
         private static string NameOf(string path)
         {
@@ -47,7 +53,7 @@ namespace CarRentalCompany
             string g = GroupOf(path), n = NameOf(path);
             if (path.EndsWith("/tire", StringComparison.OrdinalIgnoreCase)) return G.Tire;
             if (n.StartsWith("rim_")) return G.Rim;
-            if (n.Contains("hamul") || n.Contains("tarcza") || n.Contains("klocki") || n.Contains("zacisk") || n.Contains("bebn")) return G.Brake;
+            if (n.Contains("hamul") || (n.Contains("tarcza") && !n.Contains("sprzegl")) || n.Contains("klocki") || n.Contains("zacisk") || n.Contains("bebn")) return G.Brake;
             if (g.StartsWith("engine", StringComparison.OrdinalIgnoreCase)) return G.Engine;
             if (g == "FLSusp" || g == "FRSusp" || g == "FCSusp") return G.FrontSusp;
             if (g == "RLSusp" || g == "RRSusp" || g == "RCSusp") return G.RearSusp;
@@ -76,8 +82,8 @@ namespace CarRentalCompany
                 string path = p.Path ?? "";
                 double c = p.Unmounted ? 0 : p.Condition / Full;
                 var g = Classify(path);
-                if (g == G.Tire && p.Unmounted) cc.MissingWheel = true;
-                if (g == G.Rim && p.Unmounted) cc.MissingWheel = true;
+                if (g == G.Tire && p.Unmounted) { cc.MissingWheel = true; if (!cc.NotRoadworthy.Contains("wheel")) cc.NotRoadworthy.Add("wheel"); }
+                if (g == G.Rim && p.Unmounted) { cc.MissingWheel = true; if (!cc.NotRoadworthy.Contains("wheel")) cc.NotRoadworthy.Add("wheel"); }
                 if (IsNoCrankPart(path) && (p.Unmounted || c <= 0.02)) cc.NoCrank = true;
                 if (IsNoStartPart(path) && (p.Unmounted || c <= 0.02)) cc.NoStart = true;
                 if (g == G.Other || g == G.Rim) continue;
@@ -96,7 +102,13 @@ namespace CarRentalCompany
             double bs = 0, ds = 0; int bn = 0;
             foreach (var b in Bodies(sd))
             {
-                if (b.IsUnmounted) { if ((b.Id ?? "").StartsWith("window")) cc.MissingWindow = true; else cc.MissingBody = true; continue; }
+                if (b.IsUnmounted)
+                {
+                    string bid = b.Id ?? "";
+                    if (bid.StartsWith("window")) cc.MissingWindow = true; else cc.MissingBody = true;
+                    if (!bid.StartsWith("window") || bid == "window_front") cc.NotRoadworthy.Add(bid);
+                    continue;
+                }
                 bs += b.Condition / Full; ds += b.Dust / Full; bn++;
             }
             cc.Body = bn > 0 ? bs / bn : 1; cc.Dust = bn > 0 ? ds / bn : 0;
@@ -112,27 +124,24 @@ namespace CarRentalCompany
             cc.Visual = Math.Max(0, (cc.Body * 0.55 + Math.Min(cc.Seats, cc.Interior) * 0.45) - (cc.MissingBody || cc.MissingWindow || cc.MissingWheel ? 0.5 : 0));
 
             var L = cc.Labels;
-            // Klienci i kierowcy zgłaszają objawy, nie stan części: drobne (żółte) poniżej 65%, poważne (czerwone) poniżej 35%.
+            // Etykiety widoczne od razu (nie odpala, brak części) i wygląd: karoseria, wnętrze (średnie, żółte poniżej 65%, czerwone poniżej 35%).
+            // Objawy mechaniki to zgłoszenia klientów z odczuwalnego stanu (WearChain.Complaints, wear.md 6).
             void Lab(double v, string yellow, string red) { if (v < RedBelow) L.Add("R:" + red); else if (v < YellowBelow) L.Add("Y:" + yellow); }
-            if (cc.NoCrank) L.Add("R:Won't start, nothing happens");
-            else if (cc.NoStart) L.Add("R:Cranks but won't start");
+            if (cc.NoCrank) L.Add("R:" + NoCrankText);
+            else if (cc.NoStart) L.Add("R:" + NoStartText);
             if (cc.MissingWheel) L.Add("R:Missing wheel");
             if (cc.MissingWindow) L.Add("R:Broken window");
             if (cc.MissingBody) L.Add("R:Missing body parts");
-            Lab(cc.Engine, "Engine lacks power", "Engine runs very badly");
-            Lab(Math.Min(cc.FrontSusp, cc.RearSusp), "Shock absorbers squeak", "Suspension knocks loudly");
-            Lab(cc.Tires, "Car pulls to one side", "Tires almost bald");
-            Lab(cc.Brakes, "Brakes squeal", "Brakes are weak");
-            Lab(cc.Exhaust, "Exhaust is loud", "Exhaust is falling apart");
             Lab(cc.Seats, "Worn seats", "Torn seats");
             Lab(cc.Interior, "Worn interior", "Interior is ruined");
             Lab(cc.Body, "Scratched body", "Damaged body panels");
             return cc;
         }
 
-        // ── Wynajem: zużycie, przebieg, awaria (rentals.md 4) ────────────────────────
-        /// <summary>Nowe dane auta po wynajmie. breakdown = rodzaj awarii ("" brak). null = dane nieczytelne (auto bez zmian).</summary>
-        public static string ApplyRental(string b64, Usage usage, int days, double wearMult, double breakdownChance, Random rnd, out string breakdown)
+        // ── Wynajem: zużycie, przebieg, awaria (wear.md, rentals.md 4) ───────────────
+        /// <summary>Nowe dane auta po wynajmie. Mechanika: reakcja łańcuchowa (WearChain, ogniska w car.Faults). breakdown = rodzaj awarii ("" brak).
+        /// breakdownMult = ustawienie awarii (0 = bez awarii). log = zdarzenia zużycia do logu. null = dane nieczytelne (auto bez zmian).</summary>
+        public static string ApplyRental(string b64, FleetCar car, Usage usage, int days, double breakdownMult, Random rnd, List<string> log, out string breakdown)
         {
             breakdown = "";
             CarSaveData sd;
@@ -140,7 +149,8 @@ namespace CarRentalCompany
             if (sd == null) return null;
             var w = Usages.Wear(usage);
             double R() => 0.7 + rnd.NextDouble() * 0.6;
-            ushort Down(ushort cond, double rate, double floor) => (ushort)Math.Max(Full * floor, Math.Min(cond, cond - Full * rate * MechScale * days * wearMult * R()));
+            car.Faults ??= new List<string>();
+            WearChain.Rental(sd, car.Faults, usage, days, rnd, log);
 
             var noCrank = new List<PartState>(); var noStart = new List<PartState>();
             foreach (var p in sd.Parts)
@@ -149,40 +159,47 @@ namespace CarRentalCompany
                 try { p.Examined = false; } catch { }
                 if (p.Unmounted) continue;
                 string path = p.Path ?? "";
-                double rate = Classify(path) switch
-                {
-                    G.Engine => w.Engine, G.FrontSusp => w.FrontSusp, G.RearSusp => w.RearSusp, G.Tire => w.Tires, G.Brake => w.Brakes, G.Exhaust => w.Exhaust,
-                    _ => w.Engine * 0.5,
-                };
-                p.Condition = Down(p.Condition, rate, 0.03);
                 p.Dirtness = (ushort)Math.Min(Full, p.Dirtness + Full * w.Dust * 0.3 * days);
                 if (IsNoCrankPart(path)) noCrank.Add(p);
                 if (IsNoStartPart(path)) noStart.Add(p);
             }
-            foreach (var b in Bodies(sd))
+            // Karoseria i wnętrze (wear.md 7): rzut na dobę, bez mnożnika mechaniki. Gracz widzi rysy po off-roadzie i przetarte siedzenia po ładunku.
+            double lvl = WearChain.Mult;
+            var bodies = Bodies(sd).Where(b => !b.IsUnmounted).ToList();
+            var interiors = Interiors(sd).Where(i => !i.IsUnmounted).ToList();
+            double scratch = usage switch { Usage.Offroad => 0.06, Usage.Cargo => 0.03, _ => 0.01 };
+            double seatLoad = usage switch { Usage.Cargo => 2, Usage.Offroad => 1.5, Usage.Ceremony => 0.5, _ => 1 };
+            ushort Down(ushort cond, double loss, double floor) => (ushort)Math.Max(Math.Min(cond, Full * floor), cond - Full * loss);
+            for (int d = 0; d < days; d++)
             {
-                if (b.IsUnmounted) continue;
-                b._Condition_k__BackingField = Down(b.Condition, w.Body, 0.05);
-                b.Dust = (ushort)Math.Min(Full, b.Dust + Full * w.Dust * days * R());
+                if (bodies.Count > 0 && rnd.NextDouble() < scratch * lvl) { var b = bodies[rnd.Next(bodies.Count)]; b._Condition_k__BackingField = Down(b.Condition, 0.03 + rnd.NextDouble() * 0.07, 0.05); }
+                foreach (var i in interiors)
+                {
+                    string id = (i.Id ?? "").ToLowerInvariant();
+                    bool seat = id.StartsWith("seat") || id == "bench";
+                    if (seat && rnd.NextDouble() < 0.10 * seatLoad * lvl) i._Condition_k__BackingField = Down(i.Condition, 0.01 + rnd.NextDouble() * 0.02, 0.05);
+                    else if (!seat && rnd.NextDouble() < 0.05 * lvl) i._Condition_k__BackingField = Down(i.Condition, 0.01 + rnd.NextDouble() * 0.01, 0.05);
+                }
             }
-            foreach (var i in Interiors(sd))
-            {
-                if (i.IsUnmounted) continue;
-                i._Condition_k__BackingField = Down(i.Condition, w.Interior, 0.05);
-            }
+            foreach (var b in bodies) b.Dust = (ushort)Math.Min(Full, b.Dust + Full * w.Dust * days * R());
             try { var ci = sd.CarInfoData; if (ci != null) ci.Mileage = (uint)Math.Min(uint.MaxValue, ci.Mileage + (long)(w.KmPerDay * days * R())); } catch { }
 
-            // Awaria: szansa rośnie z każdą dobą i ze zużyciem części krytycznych.
-            double worn = noCrank.Concat(noStart).Select(p => p.Condition / Full).DefaultIfEmpty(1).Average();
-            double chance = 1 - Math.Pow(1 - breakdownChance * (1 + 2 * (1 - worn)), days);
-            if (rnd.NextDouble() < chance && (noCrank.Count > 0 || noStart.Count > 0))
+            // Awaria = auto staje u klienta i nie odpala (wear.md 9). Szansa z najgorszej części krytycznej: zadbana (>= 50%) tylko czysty pech
+            // 0,1% / dobę (przepalony bezpiecznik), zużyta liniowo do 4% / dobę przy 0%. Zwykle pada właśnie ta najgorsza: gracz może to przewidzieć z etykiet.
+            var critical = noCrank.Concat(noStart).Where(p => p.Condition > 0).ToList();
+            if (critical.Count > 0 && breakdownMult > 0)
             {
-                bool crank = noStart.Count == 0 || (noCrank.Count > 0 && rnd.NextDouble() < 0.5);
-                var list = crank ? noCrank : noStart;
-                var part = list[rnd.Next(list.Count)];
-                part.Condition = 0;
-                breakdown = crank ? "Won't start, nothing happens" : "Cranks but won't start";
-                CarRentalPlugin.Log.Msg($"[CRC:WEAR] breakdown: {part.Path} -> 0 ({breakdown})");
+                var worst = critical.OrderBy(p => p.Condition).First();
+                double wc = worst.Condition / Full;
+                double perDay = (wc >= 0.5 ? 0.001 : 0.001 + 0.039 * (0.5 - wc) / 0.5) * breakdownMult;
+                double chance = 1 - Math.Pow(1 - Math.Min(0.9, perDay), days);
+                if (rnd.NextDouble() < chance)
+                {
+                    var part = rnd.NextDouble() < 0.7 ? worst : critical[rnd.Next(critical.Count)];
+                    part.Condition = 0;
+                    breakdown = noCrank.Contains(part) ? NoCrankText : NoStartText;
+                    CarRentalPlugin.Log.Msg($"[CRC:WEAR] breakdown: {part.Path} -> 0 ({breakdown}), worst critical {worst.Path} {wc * 100:0}%, chance {chance * 100:0.0}%");
+                }
             }
             sd.CarWorkingState = breakdown != "" ? Il2Cpp.CarWorking.No : sd.CarWorkingState;
             try { return CarBridge.Serialize(sd); } catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:WEAR] serialize: {ex.Message}"); return null; }
@@ -263,11 +280,17 @@ namespace CarRentalCompany
             catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:WEAR] fire: {ex.Message}"); return null; }
         }
 
-        /// <summary>Auto robocze: lekkie zużycie po zleceniu (rentals.md 4.3), bez awarii.</summary>
-        public static string ApplyWorkJob(string b64, double wearMult, Random rnd)
+        /// <summary>Auto robocze: lekkie zużycie tła po zleceniu (wear.md 11), bez ognisk i awarii. Nieczytelne dane = bez zmian.</summary>
+        public static string ApplyWorkJob(string b64, Random rnd)
         {
-            string tmp = ApplyRental(b64, Usage.Daily, 1, wearMult * 0.15 / 8.0, 0, rnd, out _);
-            return tmp ?? b64;
+            try
+            {
+                var sd = CarBridge.Deserialize(b64);
+                if (sd == null) return b64;
+                WearChain.WorkJob(sd, rnd);
+                return CarBridge.Serialize(sd);
+            }
+            catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:WEAR] work job: {ex.Message}"); return b64; }
         }
     }
 }

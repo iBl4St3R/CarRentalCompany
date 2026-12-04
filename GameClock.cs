@@ -39,14 +39,17 @@ namespace CarRentalCompany
             }
         }
 
-        public static string FormatMin(long min) => min < 0 ? "-" : $"Day {min / 1440 + 1}, {(min / 60) % 24:00}:{min % 60:00}";
+        // Data jak w kalendarzu gry, "04.02.0001 08:30" (decyzja użytkownika 2026-12-03, wcześniej "Day 35, 08:30"). Czas gry liczy się od 0001-01-01.
+        private const string DateFmt = "dd.MM.yyyy HH:mm";
+
+        public static string FormatMin(long min) => min < 0 ? "-" : new DateTime(min * TimeSpan.TicksPerMinute).ToString(DateFmt, System.Globalization.CultureInfo.InvariantCulture);
 
         public static string Duration(int minutes) => minutes < 60 ? $"{minutes} min" : $"{minutes / 60}h {minutes % 60:00}m";
 
         /// <summary>Po zmianie sceny stary TimeManager nie istnieje.</summary>
         public static void Reset() => _tm = null;
 
-        /// <summary>"Day 3, 14:00" dla historii operacji (dzień jak na pasku BlastCoreOS: pełne dni od startu + 1).</summary>
-        public static string Format(long hour) => hour < 0 ? "-" : $"Day {hour / 24 + 1}, {hour % 24:00}:00";
+        /// <summary>"03.01.0001 14:00" dla historii operacji (godzina gry).</summary>
+        public static string Format(long hour) => hour < 0 ? "-" : FormatMin(hour * 60);
     }
 }

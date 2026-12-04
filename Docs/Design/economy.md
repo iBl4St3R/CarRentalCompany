@@ -37,6 +37,7 @@
 - Firma Active i co najmniej 1 kierowca: **za darmo** (przywozi pracownik).
 - Inaczej (Closed, Disabled, brak kierowców): **laweta 300** z konta firmy. Brak 300 na koncie firmy = odmowa z komunikatem. Opłata dopiero po udanym pojawieniu się auta.
 - Etap 4b: auto, które nie odpala, zawsze laweta.
+- **Wyjątek (decyzja użytkownika 2026-12-03):** firma nie działa i na koncie firmy nie ma 300 (np. saldo poniżej zera po kosztach), a auto jest sprawne (bez błędu krytycznego): przycisk "Drive it myself", gracz przyprowadza auto sam, za darmo i bez upływu czasu. Inaczej gracz nie mógłby wyciągnąć auta, żeby je sprzedać i spłacić dług. Auto z błędem krytycznym dalej tylko lawetą.
 
 ## 6. Plac
 

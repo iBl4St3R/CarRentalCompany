@@ -155,11 +155,14 @@ namespace CarRentalCompany
             y += 92f + Gap;
 
             // Utraceni klienci dzisiaj (rentals.md 2.3): podpowiedź, jakich aut brakuje.
-            if (d.MissedToday.Count > 0)
+            // Osobno klienci na uroczystość, którym wolne auto nie wyglądało dość dobrze: auto było, brakowało wyglądu (test 2026-12-03).
+            if (d.MissedToday.Count > 0 || d.LooksMissedToday > 0)
             {
-                string missed = string.Join(", ", d.MissedToday.OrderByDescending(kv => kv.Value).Select(kv => $"{Usages.Name(kv.Key)} x{kv.Value}"));
+                var parts = new List<string>();
+                if (d.MissedToday.Count > 0) parts.Add("no free car: " + string.Join(", ", d.MissedToday.OrderByDescending(kv => kv.Value).Select(kv => $"{Usages.Name(kv.Key)} x{kv.Value}")));
+                if (d.LooksMissedToday > 0) parts.Add($"Ceremony x{d.LooksMissedToday} turned your cars down, the body or interior was not in top shape");
                 CrcUi.Box(root, cx, y, cw, 44f, CrcUi.Hex("#FFF6E0"), 8f, CrcUi.Hex("#E9C46A"), 1f);
-                CrcUi.Text(panel, root, $"Missed customers today (no free car): {missed}", cx + 18f, y, cw - 36f, 44f, CrcUi.Hex("#7A5A00"), 14, true);
+                CrcUi.Text(panel, root, $"Missed customers today. {string.Join(". ", parts)}.", cx + 18f, y, cw - 36f, 44f, CrcUi.Hex("#7A5A00"), 14, true);
                 y += 44f + Gap;
             }
 
@@ -285,12 +288,11 @@ namespace CarRentalCompany
             if (car.State == FleetState.Lost)
             {
                 if (car.Critical == "STOLEN" && !car.PoliceTried) Btn("Report to the police", Brand, BrandHover, Color.white, () => Done(ctx, Incidents.Police(car.Id, PoliceRnd), $"The police found {car.PlateShown}! It is back in the yard."));
-                if (car.ClaimAmount > 0) Btn($"Claim {Money(car.ClaimAmount)}", OkInk, CrcUi.Hex("#17552E"), Color.white, () => Done(ctx, Incidents.CollectClaim(car.Id), "The insurance paid. The car now belongs to the insurer."));
                 Btn("Write off", Bad, CrcUi.Hex("#F5CFCF"), BadInk, () => Done(ctx, Incidents.WriteOff(car.Id), $"{car.PlateShown} was written off."));
             }
             else if (!busy && car.State == FleetState.Available)
             {
-                string bringLabel = car.Critical == "BURNED" ? $"Tow the wreck ${Economy.TowCost}" : FleetService.NeedsTow(car) ? $"Tow to garage ${Economy.TowCost}" : "Bring to garage";
+                string bringLabel = car.Critical == "BURNED" ? $"Tow the wreck ${Economy.TowCost}" : FleetService.CanDriveMyself(car) ? "Drive it myself" : FleetService.NeedsTow(car) ? $"Tow to garage ${Economy.TowCost}" : "Bring to garage";
                 // Auto robocze w drodze z załogą: przycisk zablokowany (decyzja użytkownika 2026-11-30).
                 if (car.Kind == FleetKind.Work && Simulation.WorkCarOnJob(car.Id)) Btn("Out with a crew", Gray, Gray, Muted, () => { });
                 else Btn(bringLabel, critical ? BadInk : Brand, BrandHover, Color.white, () =>
@@ -298,7 +300,6 @@ namespace CarRentalCompany
                     string err = FleetService.BringToGarage(car.Id, res => Done(ctx, res, $"{car.PlateShown} is on the garage parking."));
                     if (err != "") Done(ctx, err, ""); else ctx.Refresh?.Invoke();
                 });
-                if (car.ClaimAmount > 0) Btn($"Claim {Money(car.ClaimAmount)}", OkInk, CrcUi.Hex("#17552E"), Color.white, () => Done(ctx, Incidents.CollectClaim(car.Id), car.ClaimPolicy == Incidents.Crash ? "The insurance paid for the accident damage." : "The insurance paid. The car now belongs to the insurer."));
             }
             else if (!busy && car.State == FleetState.InGarage)
             {
@@ -342,12 +343,14 @@ namespace CarRentalCompany
             else if (!string.IsNullOrEmpty(car.Critical) && r == null)
             {
                 title = car.Critical; bg = CrcUi.Hex("#F8D3D3"); ink = BadInk;
-                string claim = car.ClaimAmount > 0 ? $" The insurance pays {Money(car.ClaimAmount)}." : " No insurance for this.";
+                // Ubezpieczone straty wypłacane od razu (Incidents.SettleClaims): tu zostają tylko auta bez polisy.
+                string claim = " No insurance for this.";
                 text = car.Critical switch
                 {
                     "STOLEN" => (car.PoliceTried ? "The police did not find the car." : "The car was stolen. Report it to the police.") + claim,
                     "SUNK" => "The car sank on an off-road trip." + claim,
-                    "BURNED" => "The car burned. Tow the wreck to the garage" + (car.ClaimAmount > 0 ? $" or claim {Money(car.ClaimAmount)}." : "."),
+                    "BURNED" => "The car burned. Tow the wreck to the garage.",
+                    CarCondition.MissingPartsText => "Parts are missing after an accident. Tow the car to the garage and mount them.",
                     _ => "The car cannot be rented. Tow it to the garage and repair it.",
                 };
             }

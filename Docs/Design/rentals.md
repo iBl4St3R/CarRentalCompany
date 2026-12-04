@@ -33,10 +33,10 @@ Ocena słowami pod kafelkami: średnio < 45 min "Your drivers keep up.", 45–12
 
 1. Zamówienia przychodzą **07:00–21:00**, co godzinę gry losowo. Każde zamówienie ma **zastosowanie** (Codzienne, Turystyka, Ładunek, Offroad, Uroczystość; `vision.md` 6) i długość wynajmu wg tabeli z `vision.md` 6 (1–5 dni).
 2. Liczba zamówień na godzinę = baza x trend tygodnia dla zastosowania x reputacja (średnia ocen) x liczba aut, które pasują. Firma niedziałająca (Disabled / Closed) nie dostaje zamówień.
-3. Klient bierze **wolne auto na placu** z tym zastosowaniem (tabela aut, `vision.md` 6). Gdy kilka pasuje: wybiera wg ceny (tańsze chętniej), stanu (etykiety odstraszają) i prestiżu (uroczystość: wygląd). Brak pasującego auta = **utracony klient** (statystyka "Missed customers" na Flocie: podpowiedź, jakich aut brakuje).
-4. Uroczystość: wygląd < 90% = klient nie bierze, 90–99% = bierze i ocenia słabiej (`vision.md` 5).
+3. Klient bierze **wolne auto na placu** z tym zastosowaniem (tabela aut, `vision.md` 6). Gdy kilka pasuje: wybiera wg ceny (tańsze chętniej), stanu (etykiety odstraszają) i prestiżu (uroczystość: wygląd). Brak pasującego auta = **utracony klient** (statystyka "Missed customers" na Flocie: podpowiedź, jakich aut brakuje). Klient na uroczystość, któremu wolne auto nie wygląda dość dobrze (wygląd < 80%: karoseria 55%, wnętrze 45%), liczony osobno jako "turned your cars down" (decyzja 2026-12-03, wcześniej wpadał do "no free car", gdy auta stały wolne).
+4. Uroczystość: wygląd < 80% (2026-12-03, dawniej 90%) = klient nie bierze, 80–90% = bierze i ocenia słabiej (opinia -1), od 90% zadowolony (2026-12-03, dawniej od 99%) (`vision.md` 5).
 5. **Zapłata z góry** przy zamówieniu: cena za dobę x dni, na konto firmy (historia: "Rental: Mayen M5, 3 days, Jack Waters").
-6. Cena bazowa za dobę [P] = 1,2% wartości auta z gry (`carValue`), min 40. Gracz zmienia ją przyciskami -5% / +5% na karcie (`vision.md` 5). Wyższa cena = mniej zamówień na to auto.
+6. Cena bazowa za dobę = 1,92% wartości auta z gry (`carValue`), min 64 (decyzja użytkownika 2026-12-02: +60%, dawniej 1,2% i min 40), razy ustawienie "Rental rates" (Low x0,6, Medium x1, High x1,5; `rentals.md` 15.5). Gracz zmienia ją przyciskami -5% / +5% na karcie (`vision.md` 5). Wyższa cena = mniej zamówień na to auto.
 7. Klient ma losowe imię i avatar (`Staff.RandomPerson`). Karta auta w czasie wynajmu: "Rented for 3 days by Jack Waters" + avatar + kiedy wraca.
 
 ## 3. Wynajem i zwrot
@@ -81,7 +81,7 @@ Ubezpieczenia (kradzież, rozbicie, pożar, utonięcie), zdarzenia krytyczne (sk
 
 ## 10. Etykiety, mycie, raport (decyzje użytkownika 2026-11-30, po teście 16 dni)
 
-1. **Brud nie jest etykietą.** Kierowcy myją brudne auto po drodze do klienta (brud > 30%): zlecenie dłuższe o 20–35 min, klient czeka dłużej. Wygląd (Events) liczony bez brudu.
+1. **Brud nie jest etykietą.** Kierowcy myją brudne auto (brud > 30%, 20–35 min). Od 2026-12-03 (decyzja użytkownika) po odbiorze od klienta, w drodze do bazy: dłużej zajęta jest załoga, następny klient nie czeka (szczegóły 13.3). Wygląd (Events) liczony bez brudu.
 2. **Etykiety = objawy zgłaszane przez klientów i kierowców**, nie stan części. Drobne (żółte) poniżej 65% stanu grupy, poważne (czerwone) poniżej 35%: "Engine lacks power" / "Engine runs very badly", "Shock absorbers squeak" / "Suspension knocks loudly", "Car pulls to one side" / "Tires almost bald", "Brakes squeal" / "Brakes are weak", "Exhaust is loud" / "Exhaust is falling apart", "Worn seats" / "Torn seats", "Worn interior" / "Interior is ruined", "Scratched body" / "Damaged body panels", brakujące szyby, części, koła, awarie.
 3. **Zużycie mechaniki x2,5** (test: po 16 dniach na High zero etykiet). Cel: nowe auto bez problemów, po ok. tygodniu intensywnych wynajmów pierwsze drobne objawy.
 4. **Raport na karcie** (przycisk "Report NN%" pod Auto enable): okno z ostatnim znanym stanem z chwili wstawienia do floty (rejestracja albo powrót z garażu; procenty grup i ogólny), poniżej wszystkie zgłoszone etykiety z opisem. Gracz nie widzi aktualnego stanu części, tylko objawy.
@@ -92,17 +92,18 @@ Ubezpieczenia (kradzież, rozbicie, pożar, utonięcie), zdarzenia krytyczne (sk
 
 | Polisa | Składka / tydzień | Co pokrywa |
 |---|---|---|
-| Basic liability | 100 | zdrowie klienta i cudze auta przy wypadku; nie pokrywa naszego auta |
-| Accident damage | 0,6% wartości auta | 25% wartości auta przy wypadku (auto zostaje, rozbite) |
-| Theft | 0,35% | 100% wartości przy kradzieży |
-| Fire | 0,15% | 100% wartości przy pożarze |
-| Water damage | 0,1% | 100% wartości przy utonięciu |
+| Basic liability | 50 (2026-12-03: dawniej 100) | zdrowie klienta i cudze auta przy wypadku; nie pokrywa naszego auta |
+| Accident damage | 0,575% wartości auta (2026-12-03: 2,3%, potem 1,15%, potem połowa, bo wciąż za drogo; dawniej 0,6%) | 25% wartości auta przy wypadku (auto zostaje, rozbite) |
+| Theft | 0,15% | 100% wartości przy kradzieży |
+| Fire | 0,125% | 100% wartości przy pożarze |
+| Water damage | 0,1375% | 100% wartości przy utonięciu |
 
-2. **Zdarzenia** (rozstrzygane przy zwrocie, szanse ukryte przed graczem): wypadek 0,4%/dzień (x1,8 off-road, x1,3 ładunek, x1,2 turystyka); kradzież 0,06%/dzień x (wartość/60 000)^2 (tanich aut nikt nie kradnie); pożar 0,03%/dzień; utonięcie 0,4%/dzień tylko off-road.
-3. **Wypadek:** auto wraca rozbite (przód pognieciony, część zdjęta, przednie zawieszenie i chłodzenie uszkodzone, wzór `try_crash.cs`). Bez Basic: koszty 1 500–6 000 z konta firmy. Z Accident damage: przycisk "Claim" (25% wartości). Opinia 3.
-4. **Kradzież:** auto znika (karta STOLEN). "Report to the police" raz: 20% szans, auto wraca poobijane. Z Theft: "Claim" 100% wartości (auto przechodzi na ubezpieczyciela). "Write off" usuwa auto. Opinia 3.
-5. **Utonięcie:** karta SUNK, Claim (Water damage) albo Write off. Opinia 2.
-6. **Pożar:** auto staje się wrakiem (wzór `try_wreck.cs`), karta BURNED: "Tow the wreck $300" albo Claim (Fire, auto przechodzi na ubezpieczyciela). Opinia 2.
+2. **Zdarzenia** (rozstrzygane przy zwrocie, szanse ukryte przed graczem; decyzje użytkownika 2026-12-03): **cel Medium 1–4 zdarzenia na miesiąc gry** przy flocie ok. 7 aut (ok. 55 dób wynajmu / miesiąc; więcej aut = więcej zdarzeń). Głównie wypadki (auto wraca rozbite: praca w garażu), straty całego auta rzadkie. Wypadek 3%/dobę (x1,8 off-road, x1,3 ładunek, x1,2 turystyka), niezależny od stanu auta: ok. 2 / miesiąc; kradzież 0,15%/dobę x (wartość/60 000)^2 w granicach x0,25–x4: ok. 0,1 / miesiąc; utonięcie 1,2%/dobę tylko off-road: ok. 0,1; pożar: próg 0,2%/dobę (zamieszki, ulica) plus ryzyko od zaniedbanych części (`wear.md` 8): ok. 0,1 plus zaniedbane auta. Wypadek, kradzież, utonięcie i próg pożaru x ustawienie "Incidents" (Rare x0,5, Medium x1, Frequent x2); pożar od części x "Breakdowns". Składki (tabela wyżej): połowa wyliczenia 1,3 x spodziewana wypłata przy 2 dobach wynajmu na tydzień (decyzja użytkownika 2026-12-03, w teście pełny pakiet kosztował więcej, niż auto zarabiało). Basic liability zostaje 100 (obowiązkowa).
+3. **Wypadek:** auto wraca rozbite (przód pognieciony, część zdjęta, przednie zawieszenie i chłodzenie uszkodzone, wzór `try_crash.cs`). Bez Basic: koszty 1 500–6 000 z konta firmy. Z Accident damage: 25% wartości wypłacone od razu (pkt 7). Zdjęte części karoserii, przednia szyba albo koło: karta MISSING PARTS, holowanie i naprawa (`vision.md` 3). Opinia 3.
+4. **Kradzież:** auto znika (karta STOLEN). Z Theft: 100% wartości wypłacone od razu, auto przechodzi na ubezpieczyciela (pkt 7). Bez polisy: "Report to the police" raz (20% szans, auto wraca poobijane) albo "Write off". Opinia 3.
+5. **Utonięcie:** karta SUNK. Z Water damage: wypłata od razu, auto przechodzi na ubezpieczyciela; bez polisy "Write off". Opinia 2.
+6. **Pożar:** auto staje się wrakiem (wzór `try_wreck.cs`). Z Fire: wypłata od razu, auto przechodzi na ubezpieczyciela; bez polisy karta BURNED i "Tow the wreck $300". Opinia 2.
+7. **Wypłata ubezpieczenia (decyzja użytkownika 2026-12-03):** bez przycisku "Claim". Kwota od razu na konto firmy (wpis w Finance "Insurance payout"), ubezpieczyciel "Bluebolt Mutual Insurance" (wymyślony) wysyła mail bez odpowiedzi: auto, co się stało, polisa, wartość auta, wypłacona kwota, czy auto zostaje we flocie. Zaległe wypłaty ze starych zapisów wypłacane tak samo po wczytaniu.
 
 ## 12. Samoregulacja (odpowiedź na pytanie użytkownika 2026-11-30)
 
@@ -112,7 +113,7 @@ Przy dużej flocie wąskim gardłem są: naprawy gracza (auta z etykietami trac�
 
 1. **Basic liability obowiązkowe** dla każdego auta (dodawane przy rejestracji i przy wczytaniu starych danych), bez przełącznika ("REQUIRED"), składka w poniedziałek. Przycisk na karcie: "Insurance: basic only" (pomarańczowy) albo "Insurance: N ($X/wk)".
 2. **"Auto enable" zastąpione przez "Renting ON / OFF"**: OFF = auto nie jest oferowane klientom (na placu od razu ON HOLD, u klienta zostaje ON HOLD po zwrocie), ON = od razu wraca do wynajmu. Przycisk "Offer for rent" usunięty. Pasek ON HOLD pomarańczowy.
-3. **Opieka nad autami przy dowozie** (Staff, przełączniki, domyślnie włączone): mycie (brud karoserii > 30%, +20–35 min), odkurzanie (brud wnętrza > 30%, +10–20 min; brud wnętrza to model moda: rośnie przy zwrocie wg zastosowania, gra go nie ma), tankowanie zawsze (+5–10 min). Wyłączone mycie / odkurzanie = krótsza praca kierowców, ale klient dostaje brudne auto: opinia -1 ("The car was dirty." / "The inside was dirty."). Etykiety brudu nie istnieją.
+3. **Opieka nad autami** (Staff, przełączniki, domyślnie włączone): mycie (brud karoserii > 30%, +20–35 min), odkurzanie (brud wnętrza > 30%, +10–20 min; brud wnętrza to model moda: rośnie przy zwrocie wg zastosowania, gra go nie ma), tankowanie zawsze przed dowozem (+5–10 min). **Od 2026-12-03 (decyzja użytkownika) mycie i odkurzanie po odbiorze**: załoga ocenia brud zaraz po zwrocie i sprząta w drodze do bazy (wydłuża tylko powrót załogi, czyste auto na placu po jej powrocie). Przy dowozie myte jest tylko auto, które wciąż jest brudne (klient oddał je sam bez załóg, opcja była wyłączona, auto po garażu albo inna załoga zabrała je do klienta przed końcem sprzątania). **Bring to garage z włączonym myciem** (decyzja użytkownika 2026-12-03): kierowca przywozi auto umyte, nawet z kurzem poniżej progu 30%; laweta i "Drive it myself" bez mycia. Wyłączone mycie / odkurzanie = krótsza praca kierowców, ale klient dostaje brudne auto: opinia -1 ("The car was dirty." / "The inside was dirty."). Etykiety brudu nie istnieją.
 4. **Dziennik pracy kierowców** (dół Staff, ostatnie 200): kto wyjechał jakim autem do kogo (z tankowaniem, myciem, odkurzaniem), przekazanie auta klientowi z czasem oczekiwania, powrót autem roboczym, odbiór i przywiezienie auta na plac, klient bez załogi odbiera / oddaje sam.
 5. **Popyt w ustawieniach moda** ("Customer demand"): Low 0,2–0,6, **Medium 0,4–1,0 (domyślne, średnio ok. 0,7)**, High 0,6–1,6 (dawne zachowanie). Zmiana ustawienia losuje trendy od razu.
 6. **Etykiety na karcie wyżej** i mniejsze (2 rzędy nad paskiem stanu).
@@ -123,3 +124,13 @@ Przy dużej flocie wąskim gardłem są: naprawy gracza (auta z etykietami trac�
 1. **Raport = wiedza mechanika.** Stan grup mechanicznych (silnik, zawieszenie, opony, hamulce, wydech) jest znany tylko z części obejrzanych w garażu (flaga gry `PartState.Examined` w danych auta), w przybliżeniu co 5% ("about 60%"). Nieobejrzana grupa = "not checked"; nic nie obejrzane = na karcie "Report not checked". Karoseria i wnętrze widać zawsze. Zdjęta część jest widoczna (liczy się jako znana). Auto, które nie odpala, mechanik zauważy zawsze (ogólny wynik najwyżej 20%). Po każdym wynajmie flagi obejrzenia są zerowane: po Bring to garage trzeba oglądać od nowa. Stare raporty (sprzed 0.6.1) zostają z pełną wiedzą.
 2. **Auto robocze w drodze z załogą** nie może być wyciągnięte do garażu ani przeniesione do wynajmu ("Out with a crew"). Zlecenie pamięta parę kierowców i auto robocze; nowa załoga dostaje wolną parę i wolne auto.
 3. **Dziennik Staff**: imiona i nazwiska kierowców (błąd: numer załogi liczony po starcie zlecenia dawał "Driver and Driver"), auta jako "Nazwa [TABLICA]".
+
+## 15. Balans po wydaniu 1.0.0 (rozmowa z użytkownikiem 2026-12-02)
+
+Pomiar w grze (WN82ML, 4 wynajmy, ok. 8–13 dni, zużycie "średnie"): silnik z raportu 95% -> 41% (równo 22–45% na wszystkich 74 częściach), zawieszenie ~80%, reszta układów 84–88%, wnętrze 100% -> 60%, karoseria 91%. Użytkownik: "jakby był na wojnie, przesadzone".
+
+1. **[U] Pożar zależy od stanu auta.** Zaniedbany silnik, układ paliwowy (pompa, filtr, wtryski), elektryka, uszkodzone hamulce podnoszą szansę; zadbane auto prawie się nie pali. Szanse dalej ukryte (vision.md 9). Kradzież zostaje losowa.
+2. **[U] Etykiety po garażu kasowane.** Bring to fleet z garażu czyści etykiety (zostaje tylko błąd krytyczny "won't start": kierowcy widzą od razu). Etykiety wracają przy zwrocie po pierwszym kliencie, z prawdziwego stanu części. Powód: nagłówek "Reported by customers and drivers" przed jakimkolwiek wynajmem mylił (ST4343SE: raport 87% z 26/185 obejrzanych części, a czerwone etykiety z nieobejrzanych).
+3. **[U] Nowy model zużycia: `wear.md`** (wolna ręka 2026-12-02; użytkownik odrzucił okres ochronny: zamiast niego reakcja łańcuchowa od losowej części, odczuwalny stan 70 / 50–70 / poniżej 45%, nic nie jest niezniszczalne, Medium = środek ustawień; liczby sprawdzone symulacją `Scripts/wearsim`).
+4. **Błąd do poprawy:** mnożnik mechaniki x2,5 (sekcja 10.3) działa też na karoserię i wnętrze (`CarWear.ApplyRental`), choć miał tylko na mechanikę. Stąd wnętrze -40% w kilka dni.
+5. **[U] Balans po teście 2026-12-02 (zapis testowy, dzień 20 -> 55):** po ok. 34 dniach gry i 7–27 wynajmach auta miały średnio 92–96%, po 2–12 części poniżej 80% i najwyżej 3–4 wyraźnie złe (zgodne z modelem: usterki skupione, reszta lekko zużyta). Użytkownik: za mało pracy i za mało pieniędzy. Zużycie x1,6 we wszystkich ustawieniach (`wear.md` 10), stawki x1,6 (sekcja 2.6) i nowe ustawienie **"Rental rates"** Low / Medium / High (x0,6 / x1 / x1,5 ceny bazowej) w oknie ustawień moda.

@@ -1,7 +1,7 @@
 using System;
 using MelonLoader;
 
-[assembly: MelonInfo(typeof(CarRentalCompany.CarRentalPlugin), "CarRentalCompany", "1.0.0", "iBlaster")]
+[assembly: MelonInfo(typeof(CarRentalCompany.CarRentalPlugin), "CarRentalCompany", "1.1.1", "iBlaster")]
 [assembly: MelonGame("Red Dot Games", "Car Mechanic Simulator 2027 Demo")]
 [assembly: MelonGame("Red Dot Games", "Car Mechanic Simulator 2027")]
 
@@ -17,7 +17,7 @@ namespace CarRentalCompany
 
         public override void OnInitializeMelon()
         {
-            Log.Msg("[CRC] Loaded 1.0.0");
+            Log.Msg("[CRC] Loaded 1.1.1");
         }
 
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)

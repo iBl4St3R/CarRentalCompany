@@ -105,6 +105,7 @@ namespace CarRentalCompany
                 double t = Simulation.TrendOf(u), prev = d.TrendPrev.TryGetValue(u, out var p) ? p : t;
                 int cars = d.Cars.Count(c => c.Kind == FleetKind.Rental && Usages.Of(c.CarId).Contains(u));
                 d.MissedToday.TryGetValue(u, out int missed);
+                int looks = u == Usage.Ceremony ? d.LooksMissedToday : 0;
                 CrcUi.Box(root, cx, y, cw, h, Card, 10f, Line, 1f);
                 CrcUi.Text(panel, root, Usages.Name(u), cx + 20f, y + 10f, 200f, 28f, Ink, 17, true);
                 CrcUi.Text(panel, root, Usages.Description(u), cx + 20f, y + 40f, 260f, 22f, Muted, 13);
@@ -114,7 +115,7 @@ namespace CarRentalCompany
                 CrcUi.Box(root, bx, y + 26f, bw * fill, 22f, t >= 1.0 ? OkInk : t <= 0.5 ? CrcUi.Hex("#C9A227") : Brand, 11f);
                 string arrow = t > prev + 0.05 ? "rising" : t < prev - 0.05 ? "falling" : "steady";
                 CrcUi.Text(panel, root, $"x{t:0.00}  {arrow}", bx + bw + 14f, y + 10f, 140f, 28f, Ink, 15, true);
-                CrcUi.Text(panel, root, $"your cars: {cars}" + (missed > 0 ? $", missed today: {missed}" : ""), bx + bw + 14f, y + 40f, 280f, 22f, missed > 0 ? CrcUi.Hex("#7A5A00") : Muted, 13);
+                CrcUi.Text(panel, root, $"your cars: {cars}" + (missed > 0 ? $", no free car: {missed}" : "") + (looks > 0 ? $", looks: {looks}" : ""), bx + bw + 14f, y + 40f, 280f, 22f, missed + looks > 0 ? CrcUi.Hex("#7A5A00") : Muted, 13);
                 y += h + 10f;
             }
             return y;
@@ -148,7 +149,7 @@ namespace CarRentalCompany
                 var car = CompanyStore.FindById(j.CarId);
                 string who = car?.Rental?.Customer ?? "";
                 string kind = j.Kind == JobKind.Delivery ? "Delivery" : "Pickup";
-                string st = j.StartMin >= 0 ? $"on the road, back {GameClock.FormatMin(j.StartMin + 2L * j.OneWayMin)}" : $"waiting {GameClock.Duration((int)Math.Max(0, now - j.CreatedMin))}";
+                string st = j.StartMin >= 0 ? $"on the road, back {GameClock.FormatMin(j.BackAt())}" : $"waiting {GameClock.Duration((int)Math.Max(0, now - j.CreatedMin))}";
                 CrcUi.Text(panel, root, kind, cx + 16f, ry, 90f, rh, j.Kind == JobKind.Delivery ? Brand : WorkTag, 13, true);
                 CrcUi.Text(panel, root, $"{car?.Name} {car?.PlateShown}  {who}", cx + 110f, ry, cw - 420f, rh, Ink, 13);
                 CrcUi.Text(panel, root, st, cx + cw - 310f, ry, 294f, rh, j.StartMin >= 0 ? OkInk : Muted, 13, false, TextAnchor.MiddleRight);
@@ -174,7 +175,7 @@ namespace CarRentalCompany
             var d = CompanyStore.Data;
             // Przyciemnienie całej strony; klik poza oknem zamyka.
             CrcUi.Button(panel, ctx, root, "", -2000f, -200f, 6000f, anchorY + 3000f, new Color(0.05f, 0.08f, 0.12f, 0.55f), new Color(0.05f, 0.08f, 0.12f, 0.55f), Color.white, 12, () => { _settingsOpen = false; ctx.Refresh?.Invoke(); }, 0f);
-            float mw = Math.Min(640f, cw), mh = 338f, mx = cx + (cw - mw) / 2f, my = Math.Max(HeaderH + 20f, anchorY - mh - 20f);
+            float mw = Math.Min(640f, cw), mh = 486f, mx = cx + (cw - mw) / 2f, my = Math.Max(HeaderH + 20f, anchorY - mh - 20f);
             CrcUi.Box(root, mx, my, mw, mh, Card, 12f, Line, 1f);
             CrcUi.Box(root, mx, my, mw, 6f, Accent, 0f);
             CrcUi.Text(panel, root, "Mod settings", mx + 24f, my + 18f, mw - 120f, 30f, Ink, 20, true);
@@ -192,10 +193,16 @@ namespace CarRentalCompany
             }
             Row(my + 70f, "Wear of car parts", new[] { "Low", "Medium", "High" }, d.WearLevel, v => d.WearLevel = v);
             Row(my + 118f, "Breakdowns", new[] { "Rare", "Medium", "Frequent" }, d.BreakdownLevel, v => d.BreakdownLevel = v);
-            Row(my + 166f, "Customer demand", new[] { "Low", "Medium", "High" }, d.TrendLevel, v => { d.TrendLevel = v; Simulation.ResetTrends(); });
-            Row(my + 214f, "Returns in the calendar", new[] { "Off", "On" }, d.CalendarEvents ? 1 : 0, v => d.CalendarEvents = v == 1);
-            CrcUi.Text(panel, root, "Demand: weekly trends Low 0.2 to 0.6, Medium 0.4 to 1.0, High 0.6 to 1.6. Calendar: shows when rented cars come back.", mx + 24f, my + 262f, mw - 48f, 22f, Muted, 12);
-            CrcUi.Text(panel, root, "Settings are saved with this game save.", mx + 24f, my + 288f, mw - 48f, 22f, Muted, 12);
+            // Zdarzenia niezależne od stanu auta (decyzja użytkownika 2026-12-03): wypadek, kradzież, utonięcie, pożar na ulicy.
+            Row(my + 166f, "Incidents", new[] { "Rare", "Medium", "Frequent" }, d.IncidentLevel, v => d.IncidentLevel = v);
+            Row(my + 214f, "Customer demand", new[] { "Low", "Medium", "High" }, d.TrendLevel, v => { d.TrendLevel = v; Simulation.ResetTrends(); });
+            // Stawki za doby (decyzja użytkownika 2026-12-02): mnożą cenę bazową wszystkich aut; procent ceny na karcie zostaje.
+            Row(my + 262f, "Rental rates", new[] { "Low", "Medium", "High" }, d.RateLevel, v => d.RateLevel = v);
+            Row(my + 310f, "Returns in the calendar", new[] { "Off", "On" }, d.CalendarEvents ? 1 : 0, v => d.CalendarEvents = v == 1);
+            CrcUi.Text(panel, root, "Demand: weekly trends Low 0.2 to 0.6, Medium 0.4 to 1.0, High 0.6 to 1.6. Calendar: shows when rented cars come back.", mx + 24f, my + 358f, mw - 48f, 22f, Muted, 12);
+            CrcUi.Text(panel, root, "Rates: base price per day Low 0.6x, Medium 1x, High 1.5x. Cars already rented keep their price.", mx + 24f, my + 384f, mw - 48f, 22f, Muted, 12);
+            CrcUi.Text(panel, root, "Breakdowns: worn parts cause breakdowns and fires. Incidents: accidents, theft, floods, street fires.", mx + 24f, my + 410f, mw - 48f, 22f, Muted, 12);
+            CrcUi.Text(panel, root, "Settings are saved with this game save.", mx + 24f, my + 436f, mw - 48f, 22f, Muted, 12);
         }
     }
 }

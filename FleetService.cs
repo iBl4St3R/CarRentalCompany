@@ -69,6 +69,8 @@ namespace CarRentalCompany
             if (why != "") return why;
             string b64 = CarBridge.Capture(sc.Loader, out int mileage, out int year, out int config, out string err);
             if (b64 == null) return err;
+            string missing = MissingForRoad(b64);
+            if (missing != "") return missing;
             var car = new FleetCar
             {
                 Id = CompanyStore.Data.NextCarId++, Plate = CarBridge.NormalizePlate(sc.FrontPlate), PlateShown = sc.FrontPlate.Trim(), CarUid = sc.Uid,
@@ -76,7 +78,9 @@ namespace CarRentalCompany
                 Insurance = new List<string> { Incidents.Basic },   // Basic liability obowiązkowe (decyzja użytkownika 2026-11-30)
             };
             // vision.md 3: auto z wadą wolno wstawić, ale od razu ma etykiety (nie odpala = czerwony błąd krytyczny).
-            var cond = CarWear.Analyze(b64); car.Labels = cond.Labels; car.Critical = cond.Critical; car.Known = CarWear.Snapshot(cond, "registered"); car.Dust = cond.Dust;
+            // Etykiety z klientów pojawią się po pierwszym wynajmie; od razu widać tylko "nie odpala" i braki części (wear.md 5). Części poniżej 45% stają się ogniskami.
+            var cond = CarWear.Analyze(b64); car.Labels = cond.Labels.Where(CarWear.VisibleAtEntry).ToList(); car.Critical = cond.Critical; car.Known = CarWear.Snapshot(cond, "registered"); car.Dust = cond.Dust;
+            WearChain.OnEntry(car, b64, "registered");
             CompanyStore.Data.Cars.Add(car);
             if (!CompanyStore.Save()) { CompanyStore.Data.Cars.Remove(car); return "Could not save company data. The car stays in the garage."; }
             if (!CarBridge.RemoveFromScene(sc.Loader))
@@ -99,12 +103,27 @@ namespace CarRentalCompany
             if (_busy.Contains(car.Id)) return "The car is on its way.";
             if (car.Kind == FleetKind.Work && Simulation.WorkCarOnJob(car.Id)) return "The work car is out with a crew. Wait until it comes back.";
             if (car.Kind == FleetKind.Work && WorkCarsLeftWithout(car) < MinWorkCars && CompanyStore.Data.Cars.Any(c => c.Kind == FleetKind.Rental)) return $"The company needs at least {MinWorkCars} work car to operate.";
-            if (NeedsTow(car) && CompanyStore.Data.Balance < Economy.TowCost) return $"No driver can bring the car. A tow truck costs ${Economy.TowCost:N0} and the company account does not have it.";
+            if (NeedsTow(car) && !CanDriveMyself(car) && CompanyStore.Data.Balance < Economy.TowCost) return $"No driver can bring the car. A tow truck costs ${Economy.TowCost:N0} and the company account does not have it.";
             return "";
         }
 
         /// <summary>economy.md 5: kierowca przywozi za darmo, gdy firma działa (Active); inaczej laweta z konta firmy. Etap 4b: auto, które nie odpala, zawsze laweta.</summary>
+        // Decyzja użytkownika 2026-12-03: do floty (nowe auto i powrót z garażu) nie wchodzi auto bez części karoserii, przedniej szyby
+        // albo koła: nie da się nim jeździć. Boczne i tylna szyba mogą być wybite. "" = można.
+        private static string MissingForRoad(string b64)
+        {
+            var miss = CarWear.Analyze(b64).NotRoadworthy;
+            if (miss.Count == 0) return "";
+            CarRentalPlugin.Log.Msg($"[CRC:FLEET] refused, missing parts: {string.Join(", ", miss)}");
+            return $"The car is missing parts and cannot be driven: {string.Join(", ", miss.Select(m => m.Replace("_", " ")))}. Mount them first. Only side and rear windows may be broken.";
+        }
+
         public static bool NeedsTow(FleetCar car = null) => !Economy.IsActive || !string.IsNullOrEmpty(car?.Critical);
+
+        // Wyjście z zablokowania (decyzja użytkownika 2026-12-03): firma nie działa (np. saldo poniżej zera) i nie stać jej na lawetę,
+        // a gracz musi sprzedać auto, żeby spłacić dług. Sprawne auto gracz przyprowadza sam: za darmo, bez upływu czasu.
+        // Auto z błędem krytycznym (nie odpala, wrak, brak części) dalej tylko lawetą.
+        public static bool CanDriveMyself(FleetCar car) => car != null && string.IsNullOrEmpty(car.Critical) && !Economy.IsActive && CompanyStore.Data.Balance < Economy.TowCost;
 
         /// <summary>Auto z pliku na parking garażu. onDone(komunikat) po zakończeniu: "" = auto w garażu, inaczej nic się nie zmieniło.</summary>
         public static string BringToGarage(int id, Action<string> onDone)
@@ -113,11 +132,17 @@ namespace CarRentalCompany
             string why = CanBringToGarage(car);
             if (why != "") return why;
             _busy.Add(id);
-            bool tow = NeedsTow(car);
-            CarBridge.Spawn(car.SaveData, car.CarUid, (ok, msg) =>
+            bool tow = NeedsTow(car) && !CanDriveMyself(car);
+            if (!tow && NeedsTow(car)) CarRentalPlugin.Log.Msg($"[CRC:FLEET] #{id} {car.PlateShown}: company inactive, balance {CompanyStore.Data.Balance}, player drives it to the garage for free");
+            // Kierowca przywozi auto, a mycie jest włączone (Staff): auto przyjeżdża umyte, nawet z kurzem poniżej progu mycia przy
+            // wynajmie (decyzja użytkownika 2026-12-03). Laweta i "Drive it myself" bez mycia. Myta kopia danych: przy błędzie spawnu nic się nie zmienia.
+            bool wash = !NeedsTow(car) && CompanyStore.Data.WashCars;
+            string data = wash ? CarWear.Wash(car.SaveData) : car.SaveData;
+            CarBridge.Spawn(data, car.CarUid, (ok, msg) =>
             {
                 _busy.Remove(id);
                 if (!ok) { CarRentalPlugin.Log.Msg($"[CRC:FLEET] bring #{id} failed: {msg}"); onDone?.Invoke(msg); return; }
+                if (wash && data != car.SaveData) { car.SaveData = data; car.Dust = 0; CarRentalPlugin.Log.Msg($"[CRC:FLEET] #{id} {car.PlateShown} washed by the driver on the way to the garage"); }
                 // Laweta płatna dopiero po udanym pojawieniu się auta (CLAUDE.md zasada 3). Saldo sprawdzone przed spawnem; gdy w międzyczasie
                 // spadło, opłata i tak schodzi (dług), bo auto już przyjechało.
                 if (tow)
@@ -154,12 +179,16 @@ namespace CarRentalCompany
             if (f != car.Plate) return $"The plate was changed to {sc.FrontPlate}. Put plate {car.PlateShown} back on the car.";
             string b64 = CarBridge.Capture(sc.Loader, out int mileage, out int year, out int config, out string err);
             if (b64 == null) return err;
+            string missing = MissingForRoad(b64);
+            if (missing != "") return missing;
             string oldData = car.SaveData;
-            var oldLabels = car.Labels; string oldCritical = car.Critical;
+            var oldLabels = car.Labels; var oldFaults = new List<string>(car.Faults ?? new List<string>()); string oldCritical = car.Critical;
             car.SaveData = b64; car.Mileage = mileage; car.Year = year; car.Config = config; car.State = FleetState.Available; car.OnHold = false;
-            var cond = CarWear.Analyze(b64); car.Labels = cond.Labels; car.Critical = cond.Critical; car.Known = CarWear.Snapshot(cond, "back from your garage"); car.Dust = cond.Dust;   // po naprawie etykiety od nowa
-            if (!CompanyStore.Save()) { car.SaveData = oldData; car.State = FleetState.InGarage; car.Labels = oldLabels; car.Critical = oldCritical; return "Could not save company data. The car stays in the garage."; }
-            if (!CarBridge.RemoveFromScene(sc.Loader)) { car.SaveData = oldData; car.State = FleetState.InGarage; car.Labels = oldLabels; car.Critical = oldCritical; CompanyStore.Save(); return "The game did not release the car. Nothing changed."; }
+            // Po garażu zgłoszenia klientów kasowane, wracają po pierwszym kliencie (decyzja użytkownika 2026-12-02); naprawione ogniska gasną (wear.md 5).
+            var cond = CarWear.Analyze(b64); car.Labels = cond.Labels.Where(CarWear.VisibleAtEntry).ToList(); car.Critical = cond.Critical; car.Known = CarWear.Snapshot(cond, "back from your garage"); car.Dust = cond.Dust;
+            WearChain.OnEntry(car, b64, "garage");
+            if (!CompanyStore.Save()) { car.SaveData = oldData; car.State = FleetState.InGarage; car.Labels = oldLabels; car.Faults = oldFaults; car.Critical = oldCritical; return "Could not save company data. The car stays in the garage."; }
+            if (!CarBridge.RemoveFromScene(sc.Loader)) { car.SaveData = oldData; car.State = FleetState.InGarage; car.Labels = oldLabels; car.Faults = oldFaults; car.Critical = oldCritical; CompanyStore.Save(); return "The game did not release the car. Nothing changed."; }
             CarRentalPlugin.Log.Msg($"[CRC:FLEET] #{id} {car.PlateShown} returned to the fleet ({b64.Length} chars)");
             return "";
         }

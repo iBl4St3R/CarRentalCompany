@@ -1,6 +1,6 @@
 # CarRentalCompany: instrukcja dla agenta
 
-Mod do gry **Car Mechanic Simulator 2027** (Demo; Unity 6000.3, **IL2CPP**, MelonLoader 0.7.2, net6). **Wypożyczalnia aut** jako strona w przeglądarce **BlastCoreOS**: gracz rejestruje swoje auta we flocie (auto znika ze sceny, dane idą do pliku moda), zatrudnia kierowców, ustala ceny, reaguje na trendy, awarie, kradzieże i opinie klientów. Płatności przez bank Redline. Pełna wizja: `Docs/Design/vision.md`. Stan: **1.0.0 (wydane 2026-12-02)**: strona `carrental.com`, firma, flota, zdjęcia, konto firmy, kierowcy, rozliczenie o 06:00, klienci i dowozy (czas oczekiwania), zużycie i awarie na danych auta, etykiety, opinie, trendy, fame i kampanie reklamowe, zwroty w kalendarzu BlastCoreOS, mail po założeniu, ubezpieczenia i zdarzenia (kradzież, wypadek, pożar, utonięcie), raport stanu auta (tylko części obejrzane przez mechanika), opieka nad autami i dziennik kierowców, Renting ON/OFF, popyt w ustawieniach. Projekt: `Docs/Design/economy.md`, `rentals.md`. Dalej: poprawki po wydaniu i balans. Badania gry: `Docs/Research/CarStorage.md`.
+Mod do gry **Car Mechanic Simulator 2027** (Demo; Unity 6000.3, **IL2CPP**, MelonLoader 0.7.2, net6). **Wypożyczalnia aut** jako strona w przeglądarce **BlastCoreOS**: gracz rejestruje swoje auta we flocie (auto znika ze sceny, dane idą do pliku moda), zatrudnia kierowców, ustala ceny, reaguje na trendy, awarie, kradzieże i opinie klientów. Płatności przez bank Redline. Pełna wizja: `Docs/Design/vision.md`. Stan: **1.0.0 (wydane 2026-12-02), 1.1.0 przygotowane (2026-12-03: nowe zużycie, zdarzenia, ekonomia, wypłaty ubezpieczeń z mailem)**: strona `carrental.com`, firma, flota, zdjęcia, konto firmy, kierowcy, rozliczenie o 06:00, klienci i dowozy (czas oczekiwania), zużycie i awarie na danych auta, etykiety, opinie, trendy, fame i kampanie reklamowe, zwroty w kalendarzu BlastCoreOS, mail po założeniu, ubezpieczenia i zdarzenia (kradzież, wypadek, pożar, utonięcie), raport stanu auta (tylko części obejrzane przez mechanika), opieka nad autami i dziennik kierowców, Renting ON/OFF, popyt w ustawieniach. Projekt: `Docs/Design/economy.md`, `rentals.md`. Dalej: poprawki po wydaniu i balans. Badania gry: `Docs/Research/CarStorage.md`.
 
 - **Z użytkownikiem rozmawiaj po polsku.** Krótko i konkretnie.
 - **Teksty widoczne dla gracza i logi moda po angielsku. Komentarze w kodzie po polsku.** Dokumenty w `Docs/` po polsku.
@@ -11,7 +11,7 @@ Mod do gry **Car Mechanic Simulator 2027** (Demo; Unity 6000.3, **IL2CPP**, Melo
 
 | Ścieżka | Co tam jest |
 |---|---|
-| `*.cs` (root) | Kod moda, płasko (20 plików). **Mapa i przepływ danych: `Docs/Design/architecture.md`.** |
+| `*.cs` (root) | Kod moda, płasko (21 plików). **Mapa i przepływ danych: `Docs/Design/architecture.md`.** |
 | `Scripts/` | `_build_check.sh` (kompilacja bez gry), `_check.sh` (kompilacja skryptu REPL), skrypty REPL `probe_*.cs` / `try_*.cs`. **Wyłączone z kompilacji w csproj.** |
 | `Docs/Design/vision.md` | **Wizja moda od użytkownika** (uporządkowana, z oznaczeniem decyzji [U] / propozycji [P] / do zbadania [?]), luki do decyzji (14, pytania w `Docs/pytania.md`), etapy (15), oryginalny tekst (16). |
 | `Docs/Design/` | Decyzje i zasady działania (bez kodu). |

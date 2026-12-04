@@ -45,10 +45,13 @@ namespace CarRentalCompany
         public KnownCondition Known { get; set; }       // ostatni znany stan (przy wstawieniu do floty), raport na karcie
         public double Dust { get; set; }                // brud z ostatniego zwrotu: kierowcy myją auto przed dowozem
         public List<string> Insurance { get; set; } = new List<string>();   // włączone polisy (Incidents.Policies Id)
-        public long ClaimAmount { get; set; }           // wypłata z ubezpieczenia do odebrania po zdarzeniu (0 = brak)
+        public long ClaimAmount { get; set; }           // należna wypłata z ubezpieczenia, wypłacana w najbliższym Tick (Incidents.SettleClaims; 0 = brak)
         public string ClaimPolicy { get; set; } = "";
         public bool PoliceTried { get; set; }
         public double InteriorDirt { get; set; }        // brud wnętrza 0..1 (nasz model, gra nie ma brudu wnętrza): kierowcy odkurzają przed dowozem
+
+        // Zużycie (wear.md): ogniska reakcji łańcuchowej, ścieżki części (Parts.Path). Gasną w garażu, gdy część ma co najmniej 70%.
+        public List<string> Faults { get; set; } = new List<string>();
     }
 
     // Stan znany mechanikowi (decyzja użytkownika 2026-11-30): grupy mechaniczne tylko z części obejrzanych w garażu (PartState.Examined),
@@ -95,13 +98,19 @@ namespace CarRentalCompany
         public long CreatedMin { get; set; }
         public long StartMin { get; set; } = -1;         // -1 = w kolejce
         public int OneWayMin { get; set; }
-        public int WashMin { get; set; }                 // mycie brudnego auta po drodze (dowóz)
+        public int WashMin { get; set; }                 // mycie: przy odbiorze w drodze do bazy, przy dowozie tylko auto wciąż brudne
         public int VacuumMin { get; set; }
-        public int FuelMin { get; set; }
+        public int FuelMin { get; set; }                 // tankowanie przed dowozem
         public string Crew { get; set; } = "";           // "Chris Young and Julia Reed" (dziennik Staff)
         public string WorkCar { get; set; } = "";
         public int CrewNo { get; set; } = -1;            // która para kierowców (wolna załoga = numer bez aktywnego zlecenia)
         public int WorkCarId { get; set; } = -1;         // auto robocze w drodze: nie da się go wtedy wyciągnąć do garażu
+        public bool Arrived { get; set; }                // załoga dojechała do klienta (przekazanie / odbiór wykonane)
+
+        // Dowóz: tankowanie i ewentualne mycie przed dojazdem, klient czeka dłużej. Odbiór: mycie i odkurzanie po odebraniu auta,
+        // w drodze do bazy, więc wydłuża tylko powrót załogi (decyzja użytkownika 2026-12-03).
+        public long ArriveAt() => StartMin + OneWayMin + (Kind == JobKind.Delivery ? WashMin + VacuumMin + FuelMin : 0);
+        public long BackAt() => StartMin + 2L * OneWayMin + WashMin + VacuumMin + FuelMin;
     }
 
     public class StaffLogEntry { public long Min { get; set; } public string Text { get; set; } = ""; }
@@ -165,13 +174,16 @@ namespace CarRentalCompany
         public long TrendWeek { get; set; } = -1;
         public Dictionary<Usage, int> MissedToday { get; set; } = new Dictionary<Usage, int>();
         public long MissedDay { get; set; } = -1;
+        public int LooksMissedToday { get; set; }        // klienci na uroczystość, którzy odrzucili wolne auto przez wygląd (osobno od "no free car", test 2026-12-03)
         public int WearLevel { get; set; } = 1;          // ustawienie moda: 0 małe, 1 średnie, 2 duże (vision.md 7)
         public int BreakdownLevel { get; set; } = 1;     // 0 mała, 1 średnia, 2 częsta
+        public int IncidentLevel { get; set; } = 1;      // ustawienie moda: zdarzenia niezależne od stanu auta 0 Rare (x0,5), 1 Medium, 2 Frequent (x2); Incidents.Roll
+        public int RateLevel { get; set; } = 1;          // ustawienie moda: stawki za doby 0 Low (x0,6), 1 Medium, 2 High (x1,5); Usages.BasePrice
         public bool CalendarEvents { get; set; }         // ustawienie moda: zwroty aut w kalendarzu BlastCoreOS (domyślnie wyłączone)
         public double Fame { get; set; } = Marketing.StartFame;   // rozpoznawalność 0–100 (Marketing.cs)
         public List<string> Ads { get; set; } = new List<string>();   // włączone kampanie (Marketing.Campaigns Id)
         public long FoundedMin { get; set; } = -1;
-        public bool WashCars { get; set; } = true;       // Staff: myj brudne auta przed dowozem (decyzja użytkownika 2026-11-30)
+        public bool WashCars { get; set; } = true;       // Staff: myj brudne auta (2026-11-30), od 2026-12-03 po odbiorze od klienta
         public bool VacuumCars { get; set; } = true;     // Staff: odkurzaj wnętrze
         public int TrendLevel { get; set; } = 1;         // ustawienie moda: popyt 0 Low (0,2–0,6), 1 Medium (0,4–1,0), 2 High (0,6–1,6)
         public List<StaffLogEntry> StaffLog { get; set; } = new List<StaffLogEntry>();
@@ -213,6 +225,26 @@ namespace CarRentalCompany
             catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:SAVE] save slot folder failed: {ex.Message}"); return false; }
         }
 
+        // Zlecenia załóg po wczytaniu. Zapisy sprzed flagi Arrived: dojazd już rozliczony = Arrived, żeby nie przekazać auta drugi raz.
+        // Auto w Waiting bez zlecenia (zgubione przy pominiętym skoku czasu, test 2026-12-03) dostaje nowe zlecenie, inaczej gracz
+        // widzi kartę "czeka na odbiór" bez końca i nie może auta wyciągnąć.
+        private static void RepairJobs(CompanyData d)
+        {
+            foreach (var j in d.Jobs)
+                if (j.StartMin >= 0 && !j.Arrived && j.ArriveAt() <= d.LastSimMin) j.Arrived = true;
+            long at = Math.Max(0, d.LastSimMin);
+            foreach (var c in d.Cars.Where(c => c.State == FleetState.WaitingPickup || c.State == FleetState.WaitingDelivery))
+            {
+                if (d.Jobs.Any(j => j.CarId == c.Id)) continue;
+                if (c.Rental == null) { CarRentalPlugin.Log.Warning($"[CRC:SIM] #{c.Id} {c.PlateShown} was {c.State} without rental, set Available"); c.State = FleetState.Available; continue; }
+                var kind = c.State == FleetState.WaitingPickup ? JobKind.Pickup : JobKind.Delivery;
+                // Dowóz: czas oczekiwania liczony od naprawy, nie od zamówienia sprzed tygodni (statystyka i opinia).
+                if (kind == JobKind.Delivery) c.Rental.OrderedMin = Math.Max(c.Rental.OrderedMin, at);
+                d.Jobs.Add(new CrewJob { CarId = c.Id, Kind = kind, CreatedMin = at });
+                CarRentalPlugin.Log.Warning($"[CRC:SIM] #{c.Id} {c.PlateShown} {c.State} had no crew job, added {kind} job");
+            }
+        }
+
         private static CompanyData Load(string path)
         {
             if (!File.Exists(path)) return new CompanyData();
@@ -227,7 +259,8 @@ namespace CarRentalCompany
                 d.StaffLog ??= new List<StaffLogEntry>();
                 foreach (var c in d.Cars) { c.Labels?.RemoveAll(l => l.Contains("Very dirty")); c.Insurance ??= new List<string>(); if (!c.Insurance.Contains("basic")) c.Insurance.Insert(0, "basic"); c.OnHold = !c.AutoEnable && c.State == FleetState.Available; }
                 d.CrewBusyMinByDay ??= new Dictionary<long, int>(); d.Trend ??= new Dictionary<Usage, double>(); d.TrendPrev ??= new Dictionary<Usage, double>(); d.MissedToday ??= new Dictionary<Usage, int>();
-                foreach (var c in d.Cars) { c.Labels ??= new List<string>(); c.Critical ??= ""; c.Insurance ??= new List<string>(); c.ClaimPolicy ??= ""; if (c.PricePct <= 0) c.PricePct = 100; }
+                foreach (var c in d.Cars) { c.Labels ??= new List<string>(); c.Faults ??= new List<string>(); c.Critical ??= ""; c.Insurance ??= new List<string>(); c.ClaimPolicy ??= ""; if (c.PricePct <= 0) c.PricePct = 100; }
+                RepairJobs(d);
                 return d;
             }
             catch (Exception ex)

@@ -17,6 +17,7 @@ namespace CarRentalCompany
         public const long FuelPerDay = 25;
         private const int Step = 10;
         private static bool _pending;
+        private static int _backTicks;   // ile kolejnych sekund zegar gry pokazuje czas sprzed ostatniego rozliczenia
         private static float _lastSave;
 
         /// <summary>Zaległy zapis symulacji (co 3 s albo przy wyjściu z garażu).</summary>
@@ -31,8 +32,6 @@ namespace CarRentalCompany
         private static readonly Random Rnd = new Random();
         private static CompanyData D => CompanyStore.Data;
 
-        private static readonly double[] WearMult = { 0.5, 1.0, 1.8 };
-        private static readonly double[] BreakdownPerDay = { 0.01, 0.025, 0.05 };
 
         // ── Pętla ───────────────────────────────────────────────────────
         /// <summary>Co sekundę w garażu. True = coś się zmieniło (zapisano).</summary>
@@ -41,7 +40,18 @@ namespace CarRentalCompany
             if (!CompanyStore.Ready || !D.Founded) return false;
             long now = GameClock.TotalMinutes;
             if (now < 0) return false;
-            if (D.LastSimMin < 0 || now < D.LastSimMin) { D.LastSimMin = now; EnsureTrend(now); CompanyStore.Save(); return false; }
+            if (D.LastSimMin < 0) { D.LastSimMin = now; EnsureTrend(now); CompanyStore.Save(); return false; }
+            // Czas gry wcześniej niż ostatnie rozliczenie. Tuż po wczytaniu zapisu zegar gry przez chwilę pokazuje dawny dzień
+            // (test 2026-12-03: dzień 4 zamiast 96). Natychmiastowe cofnięcie przeliczało potem ok. 40 dni fikcyjnych wynajmów,
+            // wypadków i wpłat (BACKLOG 11). Cofamy się dopiero, gdy wcześniejszy czas utrzymuje się 30 s.
+            if (now < D.LastSimMin)
+            {
+                if (_backTicks++ == 0) CarRentalPlugin.Log.Warning($"[CRC:SIM] game time {GameClock.FormatMin(now)} is before last simulated {GameClock.FormatMin(D.LastSimMin)}, waiting");
+                if (_backTicks < 30) return false;
+                CarRentalPlugin.Log.Warning($"[CRC:SIM] game time stays before last simulated, reset to {GameClock.FormatMin(now)}");
+                _backTicks = 0; D.LastSimMin = now; EnsureTrend(now); CompanyStore.Save(); return false;
+            }
+            if (_backTicks > 0) { CarRentalPlugin.Log.Msg($"[CRC:SIM] game time back to normal after {_backTicks} s: {GameClock.FormatMin(now)}"); _backTicks = 0; }
             if (now - D.LastSimMin < Step) return false;
             bool dirty = false;
             int guard = 0;
@@ -52,6 +62,8 @@ namespace CarRentalCompany
                 D.LastSimMin = to;
             }
             if (guard >= 6000) { CarRentalPlugin.Log.Warning($"[CRC:SIM] time jump too long, skipped to {GameClock.FormatMin(now)}"); D.LastSimMin = now; }
+            // Ubezpieczenie wypłacane od razu po zdarzeniu (decyzja użytkownika 2026-12-03), też zaległe wypłaty ze starych zapisów.
+            if (Incidents.SettleClaims()) dirty = true;
             // Zapis najwyżej co 3 s (plik ma dane wszystkich aut); Flush przy wyjściu z garażu.
             if (dirty) _pending = true;
             if (_pending && UnityEngine.Time.realtimeSinceStartup - _lastSave >= 3f) Flush();
@@ -64,7 +76,7 @@ namespace CarRentalCompany
             bool dirty = Economy.TickBilling(to / 60);
             dirty |= EnsureTrend(to);
             long day = to / 1440;
-            if (D.MissedDay != day) { D.MissedDay = day; D.MissedToday.Clear(); dirty = true; }
+            if (D.MissedDay != day) { D.MissedDay = day; D.MissedToday.Clear(); D.LooksMissedToday = 0; dirty = true; }
 
             // Pełna godzina w tym kroku: zamówienia klientów.
             for (long m = from + 1; m <= to; m++)
@@ -82,14 +94,17 @@ namespace CarRentalCompany
             foreach (var job in D.Jobs.Where(j => j.StartMin >= 0).ToList())
             {
                 int extra = job.WashMin + job.VacuumMin + job.FuelMin;
-                long arrive = job.StartMin + job.OneWayMin + extra, back = job.StartMin + 2L * job.OneWayMin + extra;
-                if (arrive > from && arrive <= to) { OnArrive(job, arrive); dirty = true; }
+                long arrive = job.ArriveAt(), back = job.BackAt();
+                // Flaga zamiast "arrive > from": po pominięciu długiego skoku czasu dojazd z przeszłości też musi się wykonać,
+                // inaczej zlecenie znikało bez przekazania auta i karta wisiała w Waiting (test 2026-12-03, WB7XM75).
+                if (!job.Arrived && arrive <= to) { OnArrive(job, Math.Max(arrive, from)); job.Arrived = true; dirty = true; }
                 if (back <= to)
                 {
                     long d = job.StartMin / 1440;
                     D.CrewBusyMinByDay.TryGetValue(d, out int busy); D.CrewBusyMinByDay[d] = busy + 2 * job.OneWayMin + extra;
                     var car = CompanyStore.FindById(job.CarId);
-                    StaffLog(back, job.Kind == JobKind.Delivery ? $"{job.Crew} came back to the office in {job.WorkCar}." : $"{job.Crew} brought {CarText(car)} back to the yard.");
+                    if (job.Kind == JobKind.Pickup) CleanAfterPickup(job, car);
+                    StaffLog(back,job.Kind == JobKind.Delivery ? $"{job.Crew} came back to the office in {job.WorkCar}." : $"{job.Crew} brought {CarText(car)} back to the yard.");
                     WearWorkCar();
                     D.Jobs.Remove(job);
                     dirty = true;
@@ -113,7 +128,9 @@ namespace CarRentalCompany
                 double p = BaseRentChancePerHour * trend * rep * Marketing.FameMult * PriceMult(car) * LabelMult(car);
                 if (Rnd.NextDouble() >= p) continue;
                 var u = PickUsage(uses);
-                if (u == Usage.Ceremony && CarWear.Analyze(car.SaveData).Visual < 0.9) { Missed(u); dirty = true; continue; }   // rentals.md 2.4
+                // rentals.md 2.4: na uroczystość tylko auto w dobrym stanie wyglądu (próg 0,8, decyzja użytkownika 2026-12-03, wcześniej 0,9). Liczone osobno: auto było wolne, gracz musi wiedzieć,
+                // że to wygląd, a nie brak auta (test użytkownika 2026-12-03: "missed" przy stojących autach).
+                if (u == Usage.Ceremony && CarWear.Analyze(car.SaveData).Visual < 0.8) { D.LooksMissedToday++; dirty = true; continue; }
                 Rent(car, u, min);
                 dirty = true;
             }
@@ -192,7 +209,8 @@ namespace CarRentalCompany
                 string who = car?.Rental?.Customer ?? "the customer";
                 if (job.Kind == JobKind.Delivery && car != null)
                 {
-                    // Przy dowozie: zawsze tankowanie, mycie i odkurzanie wg ustawień Staff (decyzja użytkownika 2026-11-30).
+                    // Przy dowozie zawsze tankowanie. Mycie i odkurzanie robi załoga po odbiorze od poprzedniego klienta (CleanAfterPickup);
+                    // tu tylko auto, które wciąż jest brudne (klient oddał je sam bez załogi, opcja była wyłączona, auto wróciło z garażu).
                     job.FuelMin = Rnd.Next(5, 11);
                     job.WashMin = D.WashCars && car.Dust > 0.3 ? Rnd.Next(20, 36) : 0;
                     job.VacuumMin = D.VacuumCars && car.InteriorDirt > 0.3 ? Rnd.Next(10, 21) : 0;
@@ -252,9 +270,30 @@ namespace CarRentalCompany
             }
             else
             {
-                if (!string.IsNullOrEmpty(job.Crew)) StaffLog(at, $"{job.Crew} picked up {CarText(car)} from {car.Rental.Customer}.");
+                string customer = car.Rental.Customer;
                 ReturnCar(car, at);
+                if (string.IsNullOrEmpty(job.Crew)) return;
+                // Sprzątanie w drodze do bazy: klient nie czeka, dłużej zajęta jest tylko załoga. Auto skradzione / utopione nie wraca.
+                bool back = car.State == FleetState.Available;
+                job.WashMin = back && D.WashCars && car.Dust > 0.3 ? Rnd.Next(20, 36) : 0;
+                job.VacuumMin = back && D.VacuumCars && car.InteriorDirt > 0.3 ? Rnd.Next(10, 21) : 0;
+                var extras = new List<string>();
+                if (job.WashMin > 0) extras.Add("will wash it at the car wash");
+                if (job.VacuumMin > 0) extras.Add("will vacuum the interior");
+                StaffLog(at, $"{job.Crew} picked up {CarText(car)} from {customer}{(extras.Count > 0 ? " and " + string.Join(" and ", extras) : "")}.");
             }
+        }
+
+        // Koniec odbioru: auto czyste na placu. Jeśli w międzyczasie wyjechało już do nowego klienta z inną załogą,
+        // zostawiamy je: tamten dowóz sam umył brudne auto.
+        private static void CleanAfterPickup(CrewJob job, FleetCar car)
+        {
+            if (car == null || (job.WashMin == 0 && job.VacuumMin == 0)) return;
+            if (car.State != FleetState.Available && car.State != FleetState.WaitingDelivery) return;
+            if (D.Jobs.Any(j => j != job && j.CarId == car.Id && j.Kind == JobKind.Delivery && j.StartMin >= 0)) return;
+            if (job.WashMin > 0) { car.SaveData = CarWear.Wash(car.SaveData); car.Dust = 0; }
+            if (job.VacuumMin > 0) car.InteriorDirt = 0;
+            CarRentalPlugin.Log.Msg($"[CRC:SIM] #{car.Id} {car.PlateShown} cleaned after pickup: wash {job.WashMin} min, vacuum {job.VacuumMin} min");
         }
 
         // ── Zwrot: zużycie, etykiety, opinia (rentals.md 3–6) ────────────────────────
@@ -267,7 +306,7 @@ namespace CarRentalCompany
             Economy.Book($"Fuel: {car.Name} {car.PlateShown}, {r.Days} day(s)", -fuel);
 
             // Zdarzenie w czasie wynajmu (Incidents, vision.md 8–9). Kradzież i utonięcie: auto nie wraca.
-            var kind = Incidents.Roll(car, r, Rnd);
+            var kind = Incidents.Roll(car, r, Rnd, out double fireRisk);
             string incidentText = kind == Incidents.Kind.None ? "" : Incidents.Apply(car, r, kind, Rnd);
             if (kind == Incidents.Kind.Theft || kind == Incidents.Kind.Drowning)
             {
@@ -278,13 +317,15 @@ namespace CarRentalCompany
             }
 
             string breakdown = "";
+            var wearLog = new List<string>();
             if (kind != Incidents.Kind.Fire)
             {
-                string data = CarWear.ApplyRental(car.SaveData, r.Usage, r.Days, WearMult[Clamp(D.WearLevel)], BreakdownPerDay[Clamp(D.BreakdownLevel)], Rnd, out breakdown);
+                string data = CarWear.ApplyRental(car.SaveData, car, r.Usage, r.Days, Incidents.Breakdown, Rnd, wearLog, out breakdown);
                 if (data != null) car.SaveData = data;
             }
             var cond = CarWear.Analyze(car.SaveData);
-            car.Labels = cond.Labels;
+            car.Labels = WearLabels(car, cond, wearLog);
+            CarRentalPlugin.Log.Msg($"[CRC:WEAR] #{car.Id} {car.PlateShown} after {r.Days} d {Usages.Name(r.Usage)}: {WearSummary(car)} | {string.Join("; ", wearLog)} | faults [{string.Join(", ", car.Faults)}] | fire risk x{1 + fireRisk:0.0}");
             car.Critical = kind == Incidents.Kind.Fire ? "BURNED" : cond.Critical;
             car.Dust = cond.Dust;
             double inDirt = r.Usage switch { Usage.Offroad => 0.30, Usage.Cargo => 0.25, Usage.Tourism => 0.15, Usage.Ceremony => 0.08, _ => 0.12 };
@@ -300,6 +341,24 @@ namespace CarRentalCompany
         }
 
         private static int Clamp(int level) => Math.Max(0, Math.Min(2, level));
+
+        /// <summary>Etykiety po zwrocie: widoczne od razu i wygląd liczone od nowa z danych auta, zgłoszenia klientów o mechanice zostają do garażu i dochodzą nowe (wear.md 6).</summary>
+        public static List<string> WearLabels(FleetCar car, CarCondition cond, List<string> log)
+        {
+            var labels = new List<string>(cond.Labels);
+            try
+            {
+                var sd = CarBridge.Deserialize(car.SaveData);
+                if (sd != null) labels.AddRange(WearChain.Complaints(sd, car.Labels, Rnd, log));
+            }
+            catch (Exception ex) { CarRentalPlugin.Log.Warning($"[CRC:WEAR] complaints #{car.Id}: {ex.Message}"); labels.AddRange(car.Labels.Where(WearChain.IsComplaint)); }
+            return labels.Distinct().ToList();
+        }
+
+        private static string WearSummary(FleetCar car)
+        {
+            try { var sd = CarBridge.Deserialize(car.SaveData); return sd == null ? "?" : WearChain.Summary(sd); } catch { return "?"; }
+        }
 
         // incidentText != "": opinia o zdarzeniu z oceną fixedStars (klient nie zawsze winny, ale zadowolony nie jest).
         private static void AddReview(FleetCar car, RentalInfo r, List<string> labelsAtStart, long at, string incidentText = "", int fixedStars = 0)
@@ -319,7 +378,7 @@ namespace CarRentalCompany
                 stars -= Math.Min(2, red) + Math.Min(1.0, yellow * 0.5);
                 var worst = labelsAtStart.FirstOrDefault(l => l.StartsWith("R:")) ?? labelsAtStart.FirstOrDefault(l => l.StartsWith("Y:"));
                 if (worst != null) bad.Add($"{worst.Substring(2)}.");
-                if (r.Usage == Usage.Ceremony && CarWear.Analyze(car.SaveData).Visual < 0.99) { stars -= 1; bad.Add("Not good enough for our event."); }
+                if (r.Usage == Usage.Ceremony && CarWear.Analyze(car.SaveData).Visual < 0.9) { stars -= 1; bad.Add("Not good enough for our event."); }
                 if (bad.Count == 0) text = r.WaitMin <= 30 ? "Fast delivery and a great car. Recommended!" : "Good car, everything was fine.";
                 else text = string.Join(" ", bad.Take(2));
             }
@@ -334,7 +393,7 @@ namespace CarRentalCompany
             var work = D.Cars.Where(c => c.Kind == FleetKind.Work && c.State == FleetState.Available && string.IsNullOrEmpty(c.Critical)).ToList();
             if (work.Count == 0) return;
             var car = work[Rnd.Next(work.Count)];
-            car.SaveData = CarWear.ApplyWorkJob(car.SaveData, WearMult[Clamp(D.WearLevel)], Rnd);
+            car.SaveData = CarWear.ApplyWorkJob(car.SaveData, Rnd);
         }
 
         // ── Reputacja i trendy (rentals.md 6–7) ─────────────────────────────────

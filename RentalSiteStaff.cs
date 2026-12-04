@@ -15,8 +15,8 @@ namespace CarRentalCompany
         private static float StaffExtras(UIPanel panel, BlastCoreWebPageContext ctx, object root, float cx, float cw, float y)
         {
             var d = CompanyStore.Data;
-            CrcUi.Text(panel, root, "Car care before delivery", cx, y, cw, 30f, Ink, 20, true);
-            CrcUi.Text(panel, root, "Clean cars make customers happy, but every stop makes the crew slower and the customer waits longer.", cx, y + 30f, cw, 22f, Muted, 13);
+            CrcUi.Text(panel, root, "Car care", cx, y, cw, 30f, Ink, 20, true);
+            CrcUi.Text(panel, root, "Clean cars make customers happy. Drivers clean a car on the way back from a pickup, so the next customer does not wait for it.", cx, y + 30f, cw, 22f, Muted, 13);
             y += 62f;
             float tw = (cw - 2 * Gap) / 3f;
             void Opt(float x, string name, string note, bool on, bool locked, Action toggle)
@@ -27,9 +27,9 @@ namespace CarRentalCompany
                 if (locked) CrcUi.Text(panel, root, "ALWAYS ON", x + 14f, y + 68f, tw - 28f, 28f, OkInk, 13, true);
                 else CrcUi.Button(panel, ctx, root, on ? "ON" : "OFF", x + 14f, y + 66f, tw - 28f, 30f, on ? OkInk : Gray, on ? CrcUi.Hex("#17552E") : GrayHover, on ? Color.white : Ink, 14, toggle, 15f);
             }
-            Opt(cx, "Wash dirty cars", "Car wash on the way (+20 to 35 min). Off: customers complain about a dirty car.", d.WashCars, false,
+            Opt(cx, "Wash dirty cars", "After a pickup (+20 to 35 min for the crew). Off: customers complain about a dirty car.", d.WashCars, false,
                 () => { d.WashCars = !d.WashCars; Done(ctx, CompanyStore.Save() ? "" : "Could not save company data.", d.WashCars ? "Drivers wash dirty cars again." : "Drivers stop washing cars."); });
-            Opt(cx + tw + Gap, "Vacuum the interior", "When the inside is dirty (+10 to 20 min). Off: customers complain about a dirty interior.", d.VacuumCars, false,
+            Opt(cx + tw + Gap, "Vacuum the interior", "After a pickup, when the inside is dirty (+10 to 20 min). Off: customers complain about a dirty interior.", d.VacuumCars, false,
                 () => { d.VacuumCars = !d.VacuumCars; Done(ctx, CompanyStore.Save() ? "" : "Could not save company data.", d.VacuumCars ? "Drivers vacuum cars again." : "Drivers stop vacuuming."); });
             Opt(cx + 2 * (tw + Gap), "Fill the tank", "Before every delivery (+5 to 10 min). Fuel is paid when the car comes back.", true, true, null);
             y += 104f + 24f;
